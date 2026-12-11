@@ -77,7 +77,7 @@ export const fillGridSeries = (
 /**
  * The exclusive end of the market-timeline grid: the live window, but never
  * more than `tailGraceMs` past the last real FUT bar. Keeps the grid from
- * padding hundreds of flat rows after the market closes (last bar ~15:30 IST)
+ * padding hundreds of flat rows after the market closes (last bar ~15:45 IST)
  * while never truncating a live session — NIFTY-FUT does not go 20 min without
  * a tick during trading hours.
  */

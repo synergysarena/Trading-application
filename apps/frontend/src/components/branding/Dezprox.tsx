@@ -1,8 +1,8 @@
 // ── Dezprox developer branding ────────────────────────────────────────────────
-// Shared, tasteful "Developed by Dezprox" credit used in exactly three places:
-// the app sidebar footer, the Documentation page banner, and the login page
-// footer. One source of truth for the URL, logo mark, and link attributes so
-// typography/spacing/link styling stay consistent across all three.
+// Shared, tasteful "Developed by Dezprox" credit used in two places: the app
+// sidebar footer and the login page footer. One source of truth for the URL,
+// logo mark, and link attributes so typography/spacing/link styling stay
+// consistent across both.
 
 export const DEZPROX_URL = "https://www.dezprox.com";
 export const DEZPROX_VERSION = "v1.0.0";
@@ -244,36 +244,7 @@ export function SidebarDezproxFooter({
   );
 }
 
-// ── 2. Documentation page banner ──────────────────────────────────────────────
-// A slim strip above the existing "Platform Guide / Documentation" header —
-// deliberately smaller and quieter than the page's own title.
-
-export function DocsDezproxBanner({
-  muted = "#5b6b82",
-  accent = "#16a34a",
-}: { muted?: string; accent?: string }) {
-  return (
-    <div style={{
-      display: "block",
-      alignItems: "center",
-      gap: 8,
-      // width: "100%",
-      backgroundColor: "#fff",
-      padding: "10px 30px 10px",
-      marginBottom: 0,
-    }}>
-      <DezproxMark size={26} accent={accent} />
-      
-      <div style={{ display: "flex", flexDirection: "column", gap: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 11.5, color: muted, fontWeight: 500 }}>
-          Developed by <DezproxLink color={accent} fontSize={11.5} fontWeight={800} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ── 3. Login page footer ──────────────────────────────────────────────────────
+// ── 2. Login page footer ──────────────────────────────────────────────────────
 // Beneath the login card's existing footer line — a quiet developer credit,
 // visually separated so it never reads as part of the client's own branding.
 

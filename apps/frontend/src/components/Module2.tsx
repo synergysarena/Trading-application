@@ -47,7 +47,7 @@ const AMBER = "#D97706";
 
 // ── Shared sub-components ─────────────────────────────────────────────────────
 
-function TrendBadge({ badge }: { badge: string }) {
+function TrendBadge({ badge, compact = false }: { badge: string; compact?: boolean }) {
   const cfg: Record<string, { label: string; color: string; bg: string; border: string; pulse?: boolean }> = {
     L_TO_H:   { label: "L→H ▲", color: GREEN, bg: "rgba(4,120,87,0.1)",   border: "rgba(4,120,87,0.25)" },
     H_TO_L:   { label: "H→L ▼", color: RED,   bg: "rgba(229,57,53,0.1)",  border: "rgba(229,57,53,0.25)", pulse: true },
@@ -60,8 +60,9 @@ function TrendBadge({ badge }: { badge: string }) {
       className={c.pulse ? "animate-pulse" : ""}
       style={{
         display: "inline-flex", alignItems: "center",
-        padding: "2px 8px", borderRadius: 6,
-        fontSize: 10, fontFamily: "'Inter', sans-serif",
+        padding: compact ? "0 5px" : "2px 8px", borderRadius: compact ? 4 : 6,
+        fontSize: compact ? 9 : 10, lineHeight: compact ? 1.3 : undefined,
+        fontFamily: "'Inter', sans-serif",
         fontWeight: 700, letterSpacing: "0.03em",
         color: c.color, background: c.bg, border: `1px solid ${c.border}`,
       }}
@@ -407,6 +408,18 @@ export const Module2 = ({ isSplit = false }: { isSplit?: boolean }) => {
 
   const fullscreenTablesRef = useRef<HTMLDivElement>(null);
   const [isTablesFullscreen, setIsTablesFullscreen] = useState(false);
+  // "Fit to screen": in full screen, shrink rows so CE + PE both fit with no vertical scroll.
+  const [fitToScreen, setFitToScreen] = useState<boolean>(() => {
+    try { return localStorage.getItem("m2.fitToScreen") !== "false"; } catch { return true; }
+  });
+  const isFitActive = isTablesFullscreen && fitToScreen;
+  const toggleFitToScreen = useCallback(() => {
+    setFitToScreen((prev) => {
+      const next = !prev;
+      try { localStorage.setItem("m2.fitToScreen", String(next)); } catch { /* ignore */ }
+      return next;
+    });
+  }, []);
 
   const toggleTablesFullscreen = useCallback(() => {
     if (isTablesFullscreen) {
@@ -435,7 +448,9 @@ export const Module2 = ({ isSplit = false }: { isSplit?: boolean }) => {
   }, []);
 
   // OHLC Field Selection state (Default: all 4 fields)
-  const [selectedOHLCFields, setSelectedOHLCFields] = useState<string[]>(["open", "high", "low", "close"]);
+  // Client revision: all OHLC fields start UNCHECKED; the trader ticks the ones they want.
+  // Zero is allowed — the tables then show no Open/High/Low/Close columns.
+  const [selectedOHLCFields, setSelectedOHLCFields] = useState<string[]>([]);
 
   // 1. Index Symbol Query (API-driven)
   const { data: indexesData, isLoading: isIndexesLoading, isError: isIndexesError, refetch: refetchIndexes } = useQuery({
@@ -672,10 +687,6 @@ export const Module2 = ({ isSplit = false }: { isSplit?: boolean }) => {
   const toggleOHLCField = (fieldId: string) => {
     setSelectedOHLCFields((prev) => {
       if (prev.includes(fieldId)) {
-        if (prev.length === 1) {
-          setStrikeWarning("At least one OHLC field must be selected.");
-          return prev;
-        }
         setStrikeWarning(null);
         return prev.filter((f) => f !== fieldId);
       } else {
@@ -698,12 +709,6 @@ export const Module2 = ({ isSplit = false }: { isSplit?: boolean }) => {
 
       if (selectedStrikes.length === 0) {
         const msg = "Validation Error: Please select at least one Call or Put strike.";
-        setStrikeWarning(msg);
-        throw new Error(msg);
-      }
-
-      if (selectedOHLCFields.length === 0) {
-        const msg = "Validation Error: At least one OHLC field must be selected.";
         setStrikeWarning(msg);
         throw new Error(msg);
       }
@@ -1009,7 +1014,7 @@ export const Module2 = ({ isSplit = false }: { isSplit?: boolean }) => {
               <span style={{ fontSize: 20, color: "#E53935", lineHeight: 1 }}>⚠</span>
               <div>
                 <div style={{ fontFamily: "'Inter', sans-serif", fontSize: 14, fontWeight: 800, color: "#C62828", letterSpacing: "0.01em", textTransform: "uppercase" }}>
-                  Market Closed — Live market data stopped at 3:30 PM IST
+                  Market Closed — Live market data stopped at 3:45 PM IST
                 </div>
                 <div style={{ fontFamily: "'Inter', sans-serif", fontSize: 12, fontWeight: 600, color: "#C62828", opacity: 0.9, marginTop: 3 }}>
                   Live updates are paused. All tracked strike data below remains visible.
@@ -1228,7 +1233,7 @@ export const Module2 = ({ isSplit = false }: { isSplit?: boolean }) => {
                 <button
                   className="m2-cta"
                   onClick={() => startSessionMutation.mutate()}
-                  disabled={selectedStrikes.length === 0 || !expiryDate || selectedOHLCFields.length === 0 || startSessionMutation.isPending}
+                  disabled={selectedStrikes.length === 0 || !expiryDate || startSessionMutation.isPending}
                 >
                   {startSessionMutation.isPending ? "Initialising Session…" : "Start Active Session Tracker"}
                 </button>
@@ -1264,7 +1269,7 @@ export const Module2 = ({ isSplit = false }: { isSplit?: boolean }) => {
             style={{
               display: "flex",
               flexDirection: "column",
-              gap: isSplit ? 12 : 20,
+              gap: isFitActive ? 8 : isSplit ? 12 : 20,
               position: isTablesFullscreen ? "fixed" : "relative",
               ...(isTablesFullscreen
                 ? {
@@ -1276,8 +1281,8 @@ export const Module2 = ({ isSplit = false }: { isSplit?: boolean }) => {
                     height: "100vh",
                     zIndex: 9999,
                     background: "var(--trading-bg)",
-                    padding: "16px 20px 24px",
-                    overflowY: "auto",
+                    padding: isFitActive ? "10px 16px 12px" : "16px 20px 24px",
+                    overflowY: isFitActive ? "hidden" : "auto",
                     boxSizing: "border-box",
                   }
                 : {}),
@@ -1295,6 +1300,25 @@ export const Module2 = ({ isSplit = false }: { isSplit?: boolean }) => {
                   </span>
                 </div>
               ) : <div />}
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              {isTablesFullscreen && (
+                <button
+                  type="button"
+                  onClick={toggleFitToScreen}
+                  title={fitToScreen ? "Use normal row size (scroll)" : "Fit both tables on one screen"}
+                  aria-pressed={fitToScreen}
+                  style={{
+                    height: 28, display: "flex", alignItems: "center", gap: 6, padding: "0 10px",
+                    border: `1px solid ${fitToScreen ? "rgba(4,120,87,0.45)" : "var(--trading-border)"}`, borderRadius: 6,
+                    background: fitToScreen ? "rgba(4,120,87,0.08)" : "var(--trading-surface)",
+                    cursor: "pointer", fontSize: 11, fontWeight: 700, fontFamily: "'Inter', sans-serif",
+                    color: fitToScreen ? GREEN : "var(--trading-text-muted)",
+                    boxShadow: "0 1px 4px rgba(0,0,0,0.06)",
+                  }}
+                >
+                  ⇕ Fit to screen: {fitToScreen ? "ON" : "OFF"}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={toggleTablesFullscreen}
@@ -1309,11 +1333,12 @@ export const Module2 = ({ isSplit = false }: { isSplit?: boolean }) => {
               >
                 {isTablesFullscreen ? "✖" : "⛶"}
               </button>
+              </div>
             </div>
 
             {/* CE Table */}
-            <div className="m2-section" style={{ animationDelay: "0.1s", position: "relative", zIndex: 10 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+            <div className="m2-section" style={{ animationDelay: "0.1s", position: "relative", zIndex: 10, ...(isFitActive ? fitSectionStyle(ceStrikesList.length) : {}) }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: isFitActive ? 4 : 10 }}>
                 <span style={{ width: 8, height: 8, borderRadius: "50%", background: GREEN, display: "inline-block" }} />
                 <span style={{ fontFamily: "'Inter', sans-serif", fontSize: 11, fontWeight: 700, color: GREEN, textTransform: "uppercase", letterSpacing: "0.08em" }}>
                   CE Strikes
@@ -1325,12 +1350,13 @@ export const Module2 = ({ isSplit = false }: { isSplit?: boolean }) => {
                 sortedTimestamps={sortedTimestamps}
                 selectedOHLCFields={selectedOHLCFields}
                 isSplit={isSplit}
+                fitToScreen={isFitActive}
               />
             </div>
 
             {/* PE Table */}
-            <div className="m2-section" style={{ animationDelay: "0.13s", position: "relative", zIndex: 5 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+            <div className="m2-section" style={{ animationDelay: "0.13s", position: "relative", zIndex: 5, ...(isFitActive ? fitSectionStyle(peStrikesList.length) : {}) }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: isFitActive ? 4 : 10 }}>
                 <span style={{ width: 8, height: 8, borderRadius: "50%", background: RED, display: "inline-block" }} />
                 <span style={{ fontFamily: "'Inter', sans-serif", fontSize: 11, fontWeight: 700, color: RED, textTransform: "uppercase", letterSpacing: "0.08em" }}>
                   PE Strikes
@@ -1342,6 +1368,7 @@ export const Module2 = ({ isSplit = false }: { isSplit?: boolean }) => {
                 sortedTimestamps={sortedTimestamps}
                 selectedOHLCFields={selectedOHLCFields}
                 isSplit={isSplit}
+                fitToScreen={isFitActive}
               />
             </div>
           </div>
@@ -1353,6 +1380,28 @@ export const Module2 = ({ isSplit = false }: { isSplit?: boolean }) => {
 };
 
 // ── StrikeTrackerTable ────────────────────────────────────────────────────────
+
+// Fit-to-screen: each table section gets a share of the full-screen height
+// proportional to its row count (+1 for the header), so CE and PE rows end up
+// the same height even when the two lists have different lengths.
+function fitSectionStyle(rowCount: number): React.CSSProperties {
+  return {
+    flex: `${Math.max(1, rowCount) + 1} 1 0px`,
+    minHeight: 0,
+    display: "flex",
+    flexDirection: "column",
+  };
+}
+
+// Space kept free at the bottom of each table for the horizontal scrollbar.
+const FIT_SCROLLBAR_RESERVE_PX = 18;
+const FIT_MIN_ROW_PX = 18;
+const FIT_MAX_ROW_PX = 64;
+
+// Number of minute columns visible by default between Strike and OHLC.
+const VISIBLE_MINUTE_COLUMNS = 15;
+const MIN_MINUTE_COL_PX = 48;
+
 interface OHLCColDef {
   id: string;
   label: string;
@@ -1401,18 +1450,18 @@ function StrikeTrackerTable({
   sortedTimestamps,
   selectedOHLCFields = ["open", "high", "low", "close"],
   isSplit = false,
+  fitToScreen = false,
 }: {
   strikesList: string[];
   session: any;
   sortedTimestamps: string[];
   selectedOHLCFields?: string[];
   isSplit?: boolean;
+  fitToScreen?: boolean;
 }) {
   const [showFullColumns, setShowFullColumns] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const wasAtEndRef = useRef<boolean>(true);
-  const cellPadding = isSplit ? "10px 12px" : "12px 16px";
-  const cellFontSize = "24px";
 
   const displayedTimestamps = showFullColumns || !isSplit
     ? sortedTimestamps
@@ -1421,6 +1470,52 @@ function StrikeTrackerTable({
   const displayedStrikes = showFullColumns || !isSplit
     ? strikesList
     : strikesList.slice(0, 5);
+
+  // ── Fit-to-screen sizing ──────────────────────────────────────────────────
+  // Measure the height the flex layout gives this table, then split it evenly
+  // across header + rows and derive font size / padding from the row height.
+  // offsetHeight is used (not clientHeight) so the horizontal scrollbar
+  // appearing/disappearing can't feed back into the measurement.
+  const [fitAvailableHeight, setFitAvailableHeight] = useState<number | null>(null);
+  useEffect(() => {
+    if (!fitToScreen) {
+      setFitAvailableHeight(null);
+      return;
+    }
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const update = () => setFitAvailableHeight(el.offsetHeight);
+    update();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", update);
+      return () => window.removeEventListener("resize", update);
+    }
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fitToScreen]);
+
+  const fit = fitToScreen && fitAvailableHeight !== null && fitAvailableHeight > 0;
+  const fitRowCount = Math.max(1, displayedStrikes.length) + 1; // + header row
+  const fitRowH = fit
+    ? Math.max(FIT_MIN_ROW_PX, Math.min(FIT_MAX_ROW_PX, Math.floor((fitAvailableHeight! - FIT_SCROLLBAR_RESERVE_PX) / fitRowCount)))
+    : 0;
+  const fitFontPx = fit ? Math.max(11, Math.min(24, Math.floor(fitRowH * 0.5))) : 24;
+  const scale = fit ? fitFontPx / 24 : 1;
+  const fitPadV = fit ? Math.max(1, Math.floor((fitRowH - fitFontPx * 1.2 - 1) / 2)) : 0;
+  const fitPadH = fit ? Math.max(6, Math.round(16 * scale)) : 0;
+
+  const cellPadding = fit ? `${fitPadV}px ${fitPadH}px` : isSplit ? "10px 12px" : "12px 16px";
+  const cellFontSize = `${fitFontPx}px`;
+  const headerFontSize = fit ? `${Math.max(10, Math.round(fitFontPx * 0.72))}px` : "18px";
+  const snoHeaderFontSize = fit ? headerFontSize : "16px";
+  const cellLineHeight = fit ? 1.2 : undefined;
+  const rowHeight = fit ? fitRowH : undefined;
+  const snoW = fit ? Math.max(36, Math.round(60 * scale)) : 60;
+  const strikeW = Math.round((isSplit ? 200 : 260) * scale);
+  const tsW = fit ? Math.max(56, Math.round((isSplit ? 90 : 110) * scale)) : isSplit ? 90 : 110;
+  const ohlcW = fit ? Math.max(60, Math.round(110 * scale)) : 110;
+  const optTagFontPx = fit ? Math.max(9, Math.round(14 * scale)) : 14;
 
   const handleScroll = useCallback(() => {
     const el = scrollContainerRef.current;
@@ -1438,6 +1533,61 @@ function StrikeTrackerTable({
   }, [displayedTimestamps.length, displayedTimestamps[displayedTimestamps.length - 1]]);
 
   const activeOHLCCols = ALL_OHLC_COLS.filter((c) => selectedOHLCFields.includes(c.id));
+
+  // ── Visible minute window ────────────────────────────────────────────────
+  // Size the minute columns so the latest VISIBLE_MINUTE_COLUMNS minutes fit
+  // between the Strike column and the OHLC columns (older minutes remain
+  // reachable by horizontal scroll). Measured from the real header widths.
+  const snoThRef = useRef<HTMLTableCellElement>(null);
+  const strikeThRef = useRef<HTMLTableCellElement>(null);
+  const [layoutWidths, setLayoutWidths] = useState<{ container: number; sno: number; strike: number } | null>(null);
+  useEffect(() => {
+    if (isSplit) return;
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const update = () => {
+      const next = {
+        container: el.clientWidth,
+        sno: snoThRef.current?.offsetWidth ?? 0,
+        strike: strikeThRef.current?.offsetWidth ?? 0,
+      };
+      setLayoutWidths((prev) =>
+        prev && prev.container === next.container && prev.sno === next.sno && prev.strike === next.strike ? prev : next
+      );
+    };
+    update();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", update);
+      return () => window.removeEventListener("resize", update);
+    }
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    if (snoThRef.current) ro.observe(snoThRef.current);
+    if (strikeThRef.current) ro.observe(strikeThRef.current);
+    return () => ro.disconnect();
+  }, [isSplit]);
+
+  const minuteWindowActive = !isSplit && layoutWidths !== null && layoutWidths.container > 0;
+  const visibleOhlcCount = (!isSplit || showFullColumns) ? activeOHLCCols.length : 0;
+  const minuteColW = minuteWindowActive
+    ? Math.max(
+        MIN_MINUTE_COL_PX,
+        Math.floor(
+          (layoutWidths!.container - layoutWidths!.sno - layoutWidths!.strike
+            - visibleOhlcCount * ohlcW - (visibleOhlcCount > 0 ? 3 : 0) - 2) / VISIBLE_MINUTE_COLUMNS
+        )
+      )
+    : tsW;
+  const cellPadV = fit ? fitPadV : isSplit ? 10 : 12;
+  const headerFontPx = fit ? Math.max(10, Math.round(fitFontPx * 0.72)) : 18;
+  // Shrink minute-cell text only if a column is too narrow for a 3-digit price / "HH:MM".
+  const minuteFontSize = minuteWindowActive
+    ? `${Math.max(11, Math.min(fitFontPx, Math.floor((minuteColW - 8) / 2)))}px`
+    : cellFontSize;
+  const minuteHeaderFontSize = minuteWindowActive
+    ? `${Math.max(10, Math.min(headerFontPx, Math.floor((minuteColW - 8) / 3.2)))}px`
+    : headerFontSize;
+  const minuteCellPadding = minuteWindowActive ? `${cellPadV}px 4px` : cellPadding;
 
   // Compute Min & Max per active OHLC column across displayed strikes
   const colMinMax: Record<string, { max: number | null; min: number | null }> = {};
@@ -1462,28 +1612,31 @@ function StrikeTrackerTable({
         background: "var(--trading-surface)", border: "1.5px solid var(--trading-border)",
         borderRadius: 12, overflow: "hidden",
         boxShadow: "0 1px 8px rgba(0,0,0,0.05)",
+        ...(fitToScreen ? { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" as const } : {}),
       }}
     >
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}
-        style={{ overflowX: "auto", overflowY: "visible" }}
+        style={fitToScreen
+          ? { flex: 1, minHeight: 0, overflowX: "auto", overflowY: "auto" }
+          : { overflowX: "auto", overflowY: "visible" }}
       >
-        <table style={{ 
-          width: "100%", 
-          minWidth: isSplit && showFullColumns ? "1450px" : "100%", 
-          borderCollapse: "collapse", 
-          textAlign: "left" 
+        <table style={{
+          width: "100%",
+          minWidth: isSplit && showFullColumns ? "1450px" : "100%",
+          borderCollapse: "collapse",
+          textAlign: "left"
         }}>
           <thead>
-            <tr>
-              <th className="m2-th" style={{ padding: cellPadding, fontSize: "16px", textAlign: "center", width: 60, minWidth: 55, position: "sticky", left: 0, top: 0, zIndex: 40, borderRight: "1px solid var(--trading-border)", background: "var(--trading-bg)" }}>S.No.</th>
-              <th className="m2-th" style={{ padding: cellPadding, fontSize: "18px", minWidth: isSplit ? 200 : 260, position: "sticky", left: 60, top: 0, zIndex: 40, borderRight: "3px solid var(--trading-border)", background: "var(--trading-bg)" }}>Strike</th>
+            <tr style={{ height: rowHeight }}>
+              <th ref={snoThRef} className="m2-th" style={{ padding: cellPadding, fontSize: snoHeaderFontSize, lineHeight: cellLineHeight, textAlign: "center", width: snoW, minWidth: fit ? snoW : 55, position: "sticky", left: 0, top: 0, zIndex: 40, borderRight: "1px solid var(--trading-border)", background: "var(--trading-bg)" }}>S.No.</th>
+              <th ref={strikeThRef} className="m2-th" style={{ padding: cellPadding, fontSize: headerFontSize, lineHeight: cellLineHeight, minWidth: strikeW, position: "sticky", left: snoW, top: 0, zIndex: 40, borderRight: "3px solid var(--trading-border)", background: "var(--trading-bg)" }}>Strike</th>
               {displayedTimestamps.map((ts) => (
-                <th key={ts} className="m2-th" style={{ padding: cellPadding, fontSize: "18px", textAlign: "center", minWidth: isSplit ? 90 : 110 }}>{ts}</th>
+                <th key={ts} className="m2-th" style={{ padding: minuteCellPadding, fontSize: minuteHeaderFontSize, lineHeight: cellLineHeight, textAlign: "center", width: minuteWindowActive ? minuteColW : undefined, minWidth: minuteColW }}>{ts}</th>
               ))}
               {(!isSplit || showFullColumns) && activeOHLCCols.map((col, idx) => {
-                const rightOffset = (activeOHLCCols.length - 1 - idx) * 110;
+                const rightOffset = (activeOHLCCols.length - 1 - idx) * ohlcW;
                 const isFirst = idx === 0;
                 return (
                   <th
@@ -1491,10 +1644,11 @@ function StrikeTrackerTable({
                     className="m2-th"
                     style={{
                       padding: cellPadding,
-                      fontSize: "18px",
+                      fontSize: headerFontSize,
+                      lineHeight: cellLineHeight,
                       textAlign: "center",
-                      minWidth: 110,
-                      width: 110,
+                      minWidth: ohlcW,
+                      width: ohlcW,
                       borderLeft: isFirst ? "3px solid var(--trading-border)" : undefined,
                       position: "sticky",
                       right: rightOffset,
@@ -1561,7 +1715,7 @@ function StrikeTrackerTable({
                         ? "border-green-signal"
                         : ""
                     } ${s.trendBadge === "REVERSAL" ? "animate-reversal-border" : ""}`}
-                    style={{ background: rowBg }}
+                    style={{ background: rowBg, height: rowHeight }}
                   >
                     {/* Column 1: S.No. */}
                     <td
@@ -1569,6 +1723,7 @@ function StrikeTrackerTable({
                       style={{
                         padding: cellPadding,
                         fontSize: cellFontSize,
+                        lineHeight: cellLineHeight,
                         textAlign: "center",
                         fontWeight: 600,
                         color: "var(--trading-text-muted)",
@@ -1577,46 +1732,50 @@ function StrikeTrackerTable({
                         zIndex: 20,
                         background: stickyBg,
                         borderRight: "1px solid var(--trading-border)",
-                        width: 60,
-                        minWidth: 55,
+                        width: snoW,
+                        minWidth: fit ? snoW : 55,
                       }}
                     >
                       {index + 1}
                     </td>
 
-                    {/* Column 2: Sticky Strike cell */}
-                    <td className="m2-td m2-sticky-cell" style={{ 
-                      padding: cellPadding, 
-                      fontSize: cellFontSize, 
-                      position: "sticky", 
-                      left: 60, 
-                      zIndex: 20, 
-                      background: stickyBg, 
-                      borderRight: "3px solid var(--trading-border)", 
-                      minWidth: isSplit ? 200 : 260 
+                    {/* Column 2: Sticky Strike cell (single line in fit-to-screen mode) */}
+                    <td className="m2-td m2-sticky-cell" style={{
+                      padding: cellPadding,
+                      fontSize: cellFontSize,
+                      lineHeight: cellLineHeight,
+                      position: "sticky",
+                      left: snoW,
+                      zIndex: 20,
+                      background: stickyBg,
+                      borderRight: "3px solid var(--trading-border)",
+                      minWidth: strikeW
                     }}>
-                      <div style={{ display: "flex", flexDirection: "column", gap: isSplit ? 2 : 5 }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: isSplit ? 6 : 10 }}>
-                          <span style={{ fontFamily: "'Inter', sans-serif", fontSize: "24px", fontWeight: 800, color: "var(--trading-text-active)" }}>{parsed.strikePrice}</span>
+                      <div style={fit
+                        ? { display: "flex", flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "nowrap" }
+                        : { display: "flex", flexDirection: "column", gap: isSplit ? 2 : 5 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: fit ? 6 : isSplit ? 6 : 10 }}>
+                          <span style={{ fontFamily: "'Inter', sans-serif", fontSize: cellFontSize, fontWeight: 800, color: "var(--trading-text-active)" }}>{parsed.strikePrice}</span>
                           <span style={{
-                            padding: isSplit ? "2px 6px" : "3px 8px", borderRadius: 4,
-                            fontSize: "14px", fontWeight: 700, fontFamily: "'Inter', sans-serif",
+                            padding: fit ? "0 4px" : isSplit ? "2px 6px" : "3px 8px", borderRadius: 4,
+                            fontSize: `${optTagFontPx}px`, lineHeight: fit ? 1.3 : undefined,
+                            fontWeight: 700, fontFamily: "'Inter', sans-serif",
                             color: isCE ? GREEN : RED,
                             background: isCE ? "rgba(4,120,87,0.1)" : "rgba(229,57,53,0.1)",
                             border: `1px solid ${isCE ? "rgba(4,120,87,0.25)" : "rgba(229,57,53,0.25)"}`,
                           }}>
                             {parsed.optionType}
                           </span>
-                          <TrendBadge badge={s.trendBadge} />
+                          <TrendBadge badge={s.trendBadge} compact={fit} />
                         </div>
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: 3 }}>
+                        <div style={{ display: "flex", flexWrap: fit ? "nowrap" : "wrap", gap: 3 }}>
                           {s.isDeepLoss && (
-                            <span className="animate-pulse" style={{ padding: "1px 5px", borderRadius: 4, fontFamily: "'Inter', sans-serif", fontSize: 11, fontWeight: 700, color: RED, background: "rgba(229,57,53,0.1)", border: "1px solid rgba(229,57,53,0.25)" }}>
+                            <span className="animate-pulse" style={{ padding: fit ? "0 4px" : "1px 5px", borderRadius: 4, fontFamily: "'Inter', sans-serif", fontSize: fit ? 9 : 11, lineHeight: fit ? 1.3 : undefined, fontWeight: 700, color: RED, background: "rgba(229,57,53,0.1)", border: "1px solid rgba(229,57,53,0.25)" }}>
                               Severe −15%
                             </span>
                           )}
                           {!s.isDeepLoss && s.isDowntrendActive && (
-                            <span style={{ padding: "1px 5px", borderRadius: 4, fontFamily: "'Inter', sans-serif", fontSize: 11, fontWeight: 700, color: AMBER, background: "rgba(217,119,6,0.1)", border: "1px solid rgba(217,119,6,0.25)" }}>
+                            <span style={{ padding: fit ? "0 4px" : "1px 5px", borderRadius: 4, fontFamily: "'Inter', sans-serif", fontSize: fit ? 9 : 11, lineHeight: fit ? 1.3 : undefined, fontWeight: 700, color: AMBER, background: "rgba(217,119,6,0.1)", border: "1px solid rgba(217,119,6,0.25)" }}>
                               Down 3m
                             </span>
                           )}
@@ -1627,7 +1786,7 @@ function StrikeTrackerTable({
                     {/* Minute columns with ROW-WISE cell-background color logic */}
                     {displayedTimestamps.map((ts) => {
                       const cell = (s.grid || []).find((c: any) => c.timestamp === ts);
-                      if (!cell || typeof cell.ltp !== "number" || isNaN(cell.ltp)) return <td key={ts} className="m2-td" style={{ padding: cellPadding, fontSize: cellFontSize, textAlign: "center", color: "var(--trading-text-muted)" }}>—</td>;
+                      if (!cell || typeof cell.ltp !== "number" || isNaN(cell.ltp)) return <td key={ts} className="m2-td" style={{ padding: minuteCellPadding, fontSize: minuteFontSize, lineHeight: cellLineHeight, textAlign: "center", color: "var(--trading-text-muted)" }}>—</td>;
                       
                       const isHighest = hasDistinctRowMinMax && cell.ltp === rowMax;
                       const isLowest  = hasDistinctRowMinMax && cell.ltp === rowMin;
@@ -1644,8 +1803,9 @@ function StrikeTrackerTable({
                           }`}
                           title={`${cell.timestamp} · ${cell.ltp}`}
                           style={{
-                            padding: cellPadding,
-                            fontSize: cellFontSize,
+                            padding: minuteCellPadding,
+                            fontSize: minuteFontSize,
+                            lineHeight: cellLineHeight,
                             textAlign: "center",
                             background: cellStyle ? cellStyle.bg : undefined,
                             color: cellStyle ? cellStyle.textColor : "var(--trading-text-active)",
@@ -1659,7 +1819,7 @@ function StrikeTrackerTable({
 
                     {/* Selected OHLC Columns with column-wise color logic */}
                     {(!isSplit || showFullColumns) && activeOHLCCols.map((col, idx) => {
-                      const rightOffset = (activeOHLCCols.length - 1 - idx) * 110;
+                      const rightOffset = (activeOHLCCols.length - 1 - idx) * ohlcW;
                       const isFirst = idx === 0;
                       const val = col.getValue(s);
                       const { max, min } = colMinMax[col.id] || { max: null, min: null };
@@ -1675,6 +1835,7 @@ function StrikeTrackerTable({
                           style={{
                             padding: cellPadding,
                             fontSize: cellFontSize,
+                            lineHeight: cellLineHeight,
                             textAlign: "center",
                             position: "sticky",
                             right: rightOffset,
@@ -1683,8 +1844,8 @@ function StrikeTrackerTable({
                             borderLeft: isFirst ? "3px solid var(--trading-border)" : undefined,
                             color: cellStyle ? cellStyle.textColor : col.textColor,
                             fontWeight: 700,
-                            minWidth: 110,
-                            width: 110,
+                            minWidth: ohlcW,
+                            width: ohlcW,
                           }}
                         >
                           {col.formatValue(val)}

@@ -78,7 +78,7 @@ function todayStr(): string {
 }
 
 function marketOpenDefault(date: string): string { return `${date}T09:15`; }
-function marketCloseDefault(date: string): string { return `${date}T15:30`; }
+function marketCloseDefault(date: string): string { return `${date}T15:45`; }
 
 export function TimeframeRow() {
   const {

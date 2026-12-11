@@ -1,8 +1,13 @@
 import type { DashboardRow } from "../../calc";
 
 // ── Live cell color coding ──────────────────────────────────────────────────
-// Column-independent Blue/Green/Pink/Black highlighting for every Call/Put/
-// Future/Spot Open/High/Low/Close/MMA/TLA column. Each column tracks its own
+// NOTE: Call/Put/Future/Spot Open/High/Low/Close now use the one-cell-per-colour
+// rule in rankOhlcColumn() below; MA/TMA, Sign and SPACE have their own rules
+// in buildLiveColorGrid. The running prev/highest rule described in this
+// header now applies to the indicator columns (SMC, FIB, RSI, EMA, VWAP).
+// Colours compare the original decimal values (not the truncated display).
+//
+// Column-independent Blue/Green/Pink/Black highlighting. Each column tracks its own
 // "previous value" and "highest value reached this timeframe" completely
 // independently of every other column (see TRACKED_COLUMN_ACCESSORS below).
 //
@@ -184,6 +189,51 @@ export function isColorableValue(v: number | null | undefined): v is number {
   return typeof v === "number" && Number.isFinite(v) && v !== 0;
 }
 
+// ── Open/High/Low/Close: one-cell-per-colour ranking rule (client revision) ──
+// Call / Put / Future / Spot O/H/L/C no longer colour every up-move green.
+// Instead each column gets exactly one cell of each highlight:
+//   blue  — the highest value in the column (first occurrence stays blue if
+//           the same highest value repeats later)
+//   black — the lowest value in the column (first occurrence), only when it
+//           is actually lower than the highest
+//   green — ONE cell: the highest value among the remaining cells; on a tie
+//           the LATEST cell wins, so green "jumps" to the newest high. A
+//           repeat of the blue value therefore becomes the green cell.
+//   pink  — every other valid cell
+// Missing/invalid values (0, NaN, …) get no colour and are ignored.
+// The previous O/H/L/C rule and step-by-step revert instructions are in
+// ./COLOR_RULES_HISTORY.md — read it before changing or reverting this.
+const OHLC_RANK_COLUMN_IDS = new Set<string>(
+  ["ce", "pe", "fut", "spot"].flatMap((side) => ["o", "h", "l", "c"].map((f) => `${side}-${f}`))
+);
+
+export function rankOhlcColumn(values: Array<number | null>): ColorClass[] {
+  const colors: ColorClass[] = new Array(values.length).fill(null);
+  const valid: number[] = [];
+  values.forEach((v, i) => { if (isColorableValue(v)) valid.push(i); });
+  if (valid.length === 0) return colors;
+
+  let blueIdx = valid[0];
+  let blackIdx = valid[0];
+  for (const i of valid) {
+    if (values[i]! > values[blueIdx]!) blueIdx = i;   // strict: first occurrence of the max stays
+    if (values[i]! < values[blackIdx]!) blackIdx = i; // strict: first occurrence of the min stays
+  }
+  const hasBlack = values[blackIdx]! < values[blueIdx]!;
+
+  let greenIdx: number | null = null;
+  for (const i of valid) {
+    if (i === blueIdx || (hasBlack && i === blackIdx)) continue;
+    if (greenIdx === null || values[i]! >= values[greenIdx]!) greenIdx = i; // >= : latest wins on ties
+  }
+
+  for (const i of valid) colors[i] = "pink";
+  if (greenIdx !== null) colors[greenIdx] = "green";
+  if (hasBlack) colors[blackIdx] = "black";
+  colors[blueIdx] = "blue";
+  return colors;
+}
+
 const MA_TMA_PAIR_IDS: Record<string, string> = {
   "mma-c": "tla-c",
   "tla-c": "mma-c",
@@ -259,9 +309,11 @@ export function buildLiveColorGrid(rows: DashboardRow[]): Record<string, ColorCl
   }
 
   for (const [colId] of Object.entries(TRACKED_COLUMNS)) {
-    const colColors: ColorClass[] = new Array(rows.length).fill(null);
+    let colColors: ColorClass[] = new Array(rows.length).fill(null);
 
-    if (colId === "space") {
+    if (OHLC_RANK_COLUMN_IDS.has(colId)) {
+      colColors = rankOhlcColumn(normalizedValuesByColId[colId] ?? []);
+    } else if (colId === "space") {
       const values = normalizedValuesByColId[colId] ?? [];
       const positiveValues = values.filter((v): v is number => v !== null && v > 0);
       const negativeValues = values.filter((v): v is number => v !== null && v < 0);

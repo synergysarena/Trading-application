@@ -12,24 +12,10 @@ describe("Module 2 OHLC Field Selection & Table Column Rules", () => {
     return ALL_OHLC_COLS.filter((c) => selectedFields.includes(c.id)).map((c) => c.label);
   };
 
-  const validateOHLCFields = (selectedFields: string[]) => {
-    if (selectedFields.length === 0) {
-      return { valid: false, error: "At least one OHLC field must be selected." };
-    }
-    return { valid: true, error: null };
-  };
-
-  describe("Validation of OHLC selection count", () => {
-    it("fails when 0 fields are selected", () => {
-      const res = validateOHLCFields([]);
-      expect(res.valid).toBe(false);
-      expect(res.error).toBe("At least one OHLC field must be selected.");
-    });
-
-    it("passes when at least 1 field is selected", () => {
-      expect(validateOHLCFields(["open"]).valid).toBe(true);
-      expect(validateOHLCFields(["open", "high"]).valid).toBe(true);
-      expect(validateOHLCFields(["open", "high", "low", "close"]).valid).toBe(true);
+  // Client revision: all fields start unchecked and zero selected is allowed.
+  describe("Default / empty OHLC selection", () => {
+    it("nothing selected (the default) renders no OHLC columns", () => {
+      expect(filterCols([])).toEqual([]);
     });
   });
 

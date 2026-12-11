@@ -131,10 +131,10 @@ export const getSessionCandlesForDate = async (
   }
 
   // 2. Fallback to live FuturesOHLC if date matches today's IST session or recent session
-  // Calculate UTC start/end range for the requested IST date (09:15 IST to 15:30 IST)
-  // 09:15 IST = 03:45 UTC; 15:30 IST = 10:00 UTC
+  // Calculate UTC start/end range for the requested IST date (09:15 IST to 15:45 IST)
+  // 09:15 IST = 03:45 UTC; 15:45 IST = 10:15 UTC
   const startUtc = new Date(`${dateStr}T03:44:00.000Z`);
-  const endUtc = new Date(`${dateStr}T10:01:00.000Z`);
+  const endUtc = new Date(`${dateStr}T10:16:00.000Z`);
 
   const liveBars = await FuturesOHLC.find({
     timeframe,

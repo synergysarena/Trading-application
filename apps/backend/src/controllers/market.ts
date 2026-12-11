@@ -320,9 +320,9 @@ export const getHistoricalOHLCBars = async (req: AuthenticatedRequest, res: Resp
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       return res.status(400).json({ error: "date query param required in YYYY-MM-DD format" });
     }
-    // NSE market window in UTC: 09:15 IST = 03:45 UTC, 15:30 IST = 10:00 UTC
+    // Market window in UTC: 09:15 IST = 03:45 UTC, 15:45 IST = 10:15 UTC
     startUtc = new Date(`${date}T03:44:00.000Z`);
-    endUtc   = new Date(`${date}T10:01:00.000Z`);
+    endUtc   = new Date(`${date}T10:16:00.000Z`);
   } else {
     return res.status(400).json({ error: "Provide either ?date=YYYY-MM-DD or ?from=ISO&to=ISO" });
   }
@@ -591,7 +591,7 @@ export const updateCustomTimeframe = async (req: AuthenticatedRequest, res: Resp
 
 /**
  * Helper to check if the current time falls within Indian Standard Time (IST) market hours:
- * Monday to Friday, 9:15 AM to 3:30 PM IST.
+ * Monday to Friday, 9:15 AM to 3:45 PM IST (client-defined close).
  */
 export const isMarketOpenTime = (now = new Date()): boolean => {
   const formatter = new Intl.DateTimeFormat("en-US", {
@@ -618,7 +618,7 @@ export const isMarketOpenTime = (now = new Date()): boolean => {
   
   const minutesSinceMidnight = hour * 60 + minute;
   const marketOpenMinutes = 9 * 60 + 15; // 9:15 AM
-  const marketCloseMinutes = 15 * 60 + 30; // 3:30 PM
+  const marketCloseMinutes = 15 * 60 + 45; // 3:45 PM
   
   return minutesSinceMidnight >= marketOpenMinutes && minutesSinceMidnight < marketCloseMinutes;
 };
@@ -626,7 +626,7 @@ export const isMarketOpenTime = (now = new Date()): boolean => {
 // Get current live market connection status
 export const getMarketStatus = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    // Market open/closed is a time-based check (IST 9:15 AM – 3:30 PM, Mon–Fri).
+    // Market open/closed is a time-based check (IST 9:15 AM – 3:45 PM, Mon–Fri).
     // Broker connection is reported separately via /api/module/status.
     const isOpen = isMarketOpenTime();
     return res.status(200).json({

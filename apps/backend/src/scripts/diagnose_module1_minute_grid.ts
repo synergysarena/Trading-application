@@ -58,9 +58,9 @@ const istToUtcMs = (hm: string): number => {
   return base + (h * 60 + mnt) * 60_000 - 330 * 60_000;
 };
 
-// Full NSE session default: 09:15 IST → 15:30 IST
+// Full session default: 09:15 IST → 15:45 IST
 const startMs = fromHm ? istToUtcMs(fromHm) : istToUtcMs("09:15");
-const endMs = toHm ? istToUtcMs(toHm) : istToUtcMs("15:30");
+const endMs = toHm ? istToUtcMs(toHm) : istToUtcMs("15:45");
 
 const istClock = (ms: number) =>
   new Date(ms).toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour12: false });

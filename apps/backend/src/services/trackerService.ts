@@ -561,8 +561,8 @@ const executeMinuteBoundary = async () => {
 
   // Market closed → do NOT produce another per-minute row. Sessions, grids,
   // subscriptions and MongoDB history are all left untouched; the Strike
-  // Tracker timeline simply freezes at the 15:30 IST closing snapshot and
-  // resumes on the next trading day. (15:30:00 itself is allowed through so
+  // Tracker timeline simply freezes at the 15:45 IST closing snapshot and
+  // resumes on the next trading day. (15:45:00 itself is allowed through so
   // the closing row is captured.)
   if (!isModule2TrackingMinuteAllowed()) {
     if (!marketClosedBoundaryLogged) {
@@ -1538,7 +1538,7 @@ const getMinutesSinceStart = (): number => {
 export const onLiveTickReceived = (symbol: string, ltp: number) => {
   if (ltp <= 0) return;
   // After market close, ignore any straggler ticks so the current-minute cell
-  // and the timeline stay frozen at the 15:30 IST close. Sessions/grids are
+  // and the timeline stay frozen at the 15:45 IST close. Sessions/grids are
   // untouched — the last real minute remains the last displayed minute.
   if (!isModule2TrackingMinuteAllowed()) return;
   const norm = normalizeCandleTimestamp(Date.now());

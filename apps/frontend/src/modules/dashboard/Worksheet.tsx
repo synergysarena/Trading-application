@@ -594,7 +594,6 @@ export function Worksheet({ rows, hiddenCols, colOrder, feedStatus, isLoading, t
         fontFamily: "'Calibri','Segoe UI',system-ui,sans-serif",
       }}>
         <span>{rows.length} bar{rows.length !== 1 ? "s" : ""} · Select range + Ctrl/Cmd-C to copy as TSV</span>
-        <span>MA=(O+H+L−C)/4 · TMA=Σ(O+H+L+C)/(4×N) · C/P Sign=MA−TMA · Ranking=max(CallMA,PutMA) · EMA=EMA20 vs EMA200 Spot signal · VWAP Σ(TP×Vol)/ΣVol Future · RSI Wilder(14)</span>
       </div>
     </div>
   );

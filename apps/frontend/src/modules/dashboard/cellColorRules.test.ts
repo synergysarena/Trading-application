@@ -24,7 +24,65 @@ function rowWithCallHigh(h: number): DashboardRow {
   return { ...row, call: { ...row.call, h } };
 }
 
-describe("buildLiveColorGrid — Rule 1 applied literally: 'Current > Highest -> Blue; Highest = Current'", () => {
+// Indicator columns (SMC/FIB/RSI/EMA/VWAP) still use the running prev/highest
+// rule below; O/H/L/C moved to the one-cell-per-colour rule (tested further down).
+function rowWithRsi(v: number): DashboardRow {
+  return { ...rowWithCallOpen(1), rsi: v };
+}
+
+describe("O/H/L/C one-cell-per-colour rule (blue = highest, ONE green = next highest/latest, black = lowest, rest pink)", () => {
+  it("client example 1: 10,10,11,15,13,12,10,9", () => {
+    const grid = buildLiveColorGrid([10, 10, 11, 15, 13, 12, 10, 9].map(rowWithCallOpen));
+    expect(grid["ce-o"]).toEqual(["pink", "pink", "pink", "blue", "green", "pink", "pink", "black"]);
+  });
+
+  it("client example 2: green goes to the LATEST cell holding the next-highest value", () => {
+    // 15 blue; next highest is 12 (rows 3, 6, 7) -> latest (row 7) is green; lowest 10 first at row 0 -> black
+    const grid = buildLiveColorGrid([10, 10, 11, 12, 15, 10, 12, 12, 11].map(rowWithCallOpen));
+    expect(grid["ce-o"]).toEqual(["black", "pink", "pink", "pink", "blue", "pink", "pink", "green", "pink"]);
+  });
+
+  it("a repeat of the highest value: the first stays blue and the later one becomes green", () => {
+    const grid = buildLiveColorGrid([10, 15, 12, 15].map(rowWithCallOpen));
+    expect(grid["ce-o"]).toEqual(["black", "blue", "pink", "green"]);
+  });
+
+  it("only one green and one blue exist no matter how many up-moves there are", () => {
+    const grid = buildLiveColorGrid([1513, 1504, 1495, 1502, 1511, 1511, 1509, 1500, 1498, 1485, 1486, 1492, 1489].map(rowWithCallOpen));
+    const col = grid["ce-o"];
+    expect(col.filter((c) => c === "green")).toHaveLength(1);
+    expect(col.filter((c) => c === "blue")).toHaveLength(1);
+    expect(col.filter((c) => c === "black")).toHaveLength(1);
+    expect(col[0]).toBe("blue");   // 1513 highest
+    expect(col[5]).toBe("green");  // 1511 next highest, latest of the two
+    expect(col[9]).toBe("black");  // 1485 lowest
+  });
+
+  it("small columns: one value -> blue; two different values -> blue + black; all equal -> blue first, green latest", () => {
+    expect(buildLiveColorGrid([50].map(rowWithCallOpen))["ce-o"]).toEqual(["blue"]);
+    expect(buildLiveColorGrid([50, 40].map(rowWithCallOpen))["ce-o"]).toEqual(["blue", "black"]);
+    expect(buildLiveColorGrid([220, 220, 220].map(rowWithCallOpen))["ce-o"]).toEqual(["blue", "pink", "green"]);
+  });
+
+  it("missing/invalid values (0, NaN) get no colour and are ignored", () => {
+    expect(buildLiveColorGrid([50, 0, NaN, 55].map(rowWithCallOpen))["ce-o"]).toEqual(["black", null, null, "blue"]);
+  });
+
+  it("applies to every Call/Put/Future/Spot O/H/L/C column", () => {
+    const rows = [10, 30, 20, 5].map((v) => ({
+      ...rowWithCallOpen(1),
+      call: bar(v), put: bar(v), future: bar(v), spot: bar(v),
+    }));
+    const grid = buildLiveColorGrid(rows);
+    for (const side of ["ce", "pe", "fut", "spot"]) {
+      for (const f of ["o", "h", "l", "c"]) {
+        expect(grid[`${side}-${f}`]).toEqual(["pink", "blue", "green", "black"]);
+      }
+    }
+  });
+});
+
+describe("buildLiveColorGrid — indicator columns (RSI etc.): running 'Current > Highest -> Blue' rule", () => {
   // NOTE: the spec's narrative walkthroughs (e.g. "56 -> Light Green, 57 ->
   // Light Green, 60 -> Blue" for a clean 55..60 climb) are inconsistent with
   // the spec's own formal Rule 1 definition taken literally: 56 IS strictly
@@ -41,88 +99,88 @@ describe("buildLiveColorGrid — Rule 1 applied literally: 'Current > Highest ->
   // walkthroughs reflect a different intended nuance.
   it("55,56,57,60,58,44,61 -> null,null,null,null,pink,black,blue (blue is singleton; pink/black split on whether the drop is a new all-time low)", () => {
     const values = [55, 56, 57, 60, 58, 44, 61];
-    const rows = values.map(rowWithCallOpen);
+    const rows = values.map(rowWithRsi);
     const grid = buildLiveColorGrid(rows);
-    expect(grid["ce-o"]).toEqual([null, null, null, null, "pink", "black", "blue"]);
+    expect(grid["rsi"]).toEqual([null, null, null, null, "pink", "black", "blue"]);
   });
 
   it("color-details.md sequence: 55,56,57,58,59,60,58,56,44 -> only the LAST new high (60) stays blue; the two small drops stay pink, the big drop (44) is black", () => {
     const values = [55, 56, 57, 58, 59, 60, 58, 56, 44];
-    const rows = values.map(rowWithCallOpen);
+    const rows = values.map(rowWithRsi);
     const grid = buildLiveColorGrid(rows);
-    expect(grid["ce-o"]).toEqual([
+    expect(grid["rsi"]).toEqual([
       null, null, null, null, null, "blue", "pink", "pink", "black",
     ]);
   });
 
   it("highest resets only when the row array itself is rebuilt (new reference)", () => {
-    const rows1 = [55, 56, 60].map(rowWithCallOpen);
+    const rows1 = [55, 56, 60].map(rowWithRsi);
     const grid1 = buildLiveColorGrid(rows1);
-    expect(grid1["ce-o"]).toEqual([null, null, "blue"]); // 56's blue is erased once 60 becomes the new highest
+    expect(grid1["rsi"]).toEqual([null, null, "blue"]); // 56's blue is erased once 60 becomes the new highest
 
     // Simulate a timeframe switch: rows array rebuilt from scratch.
-    const rows2 = [10, 20].map(rowWithCallOpen);
+    const rows2 = [10, 20].map(rowWithRsi);
     const grid2 = buildLiveColorGrid(rows2);
-    expect(grid2["ce-o"]).toEqual([null, "blue"]); // 20 is a new high in the FRESH series, not compared to 60
+    expect(grid2["rsi"]).toEqual([null, "blue"]); // 20 is a new high in the FRESH series, not compared to 60
   });
 
   it("blue is a singleton: only the most recent new-highest row stays blue, earlier ones are repainted null", () => {
     const values = [55, 56, 57, 58, 59, 60, 58, 61, 59, 70];
-    const rows = values.map(rowWithCallOpen);
+    const rows = values.map(rowWithRsi);
     const grid = buildLiveColorGrid(rows);
     // Each new high (56,57,58,59,60,61,70) erases the PREVIOUS row's blue as
     // it's assigned, so only 70 (idx9), the final new high, survives. The two
     // drops (58,59) are both < 15% and stay pink (not singleton).
-    expect(grid["ce-o"]).toEqual([
+    expect(grid["rsi"]).toEqual([
       null, null, null, null, null, null, "pink", null, "pink", "blue",
     ]);
   });
 
   it("black is a singleton: only the most recent new-lowest row stays black, earlier ones are repainted pink", () => {
     const values = [100, 80, 90, 70, 85, 60];
-    const rows = values.map(rowWithCallOpen);
+    const rows = values.map(rowWithRsi);
     const grid = buildLiveColorGrid(rows);
     // Each new low (80,70,60) repaints the PREVIOUS row's black to pink as
     // it's assigned, so only 60 (idx5), the final new low, stays black.
-    expect(grid["ce-o"]).toEqual([null, "pink", "green", "pink", "green", "black"]);
+    expect(grid["rsi"]).toEqual([null, "pink", "green", "pink", "green", "black"]);
   });
 
   it("Highest=100 / previous=82 / current=85 -> green (not a new high)", () => {
-    const rows = [100, 82, 85].map(rowWithCallOpen);
+    const rows = [100, 82, 85].map(rowWithRsi);
     const grid = buildLiveColorGrid(rows);
-    expect(grid["ce-o"]).toEqual([null, "black", "green"]);
+    expect(grid["rsi"]).toEqual([null, "black", "green"]);
   });
 
   it("a drop that is NOT a new all-time low stays pink, not black — and doesn't disturb the existing black", () => {
     // 100 -> 90 is a new low -> black. 95 -> green (up, not a new high).
     // 92 is a drop but 92 > 90 (the running lowest), so it's pink, not a
     // new black — and the earlier black at idx1 is left untouched.
-    const rows = [100, 90, 95, 92].map(rowWithCallOpen);
+    const rows = [100, 90, 95, 92].map(rowWithRsi);
     const grid = buildLiveColorGrid(rows);
-    expect(grid["ce-o"]).toEqual([null, "black", "green", "pink"]);
+    expect(grid["rsi"]).toEqual([null, "black", "green", "pink"]);
   });
 
   it("equal values now always receive a color (tie resolves to green, the non-decrease side) — no neutral/no-color state", () => {
-    const rows = [220, 220, 220].map(rowWithCallOpen);
+    const rows = [220, 220, 220].map(rowWithRsi);
     const grid = buildLiveColorGrid(rows);
-    expect(grid["ce-o"]).toEqual([null, "green", "green"]);
+    expect(grid["rsi"]).toEqual([null, "green", "green"]);
   });
 
   it("missing/invalid values (0, NaN) get no color and are skipped for tracking", () => {
-    const rows = [50, 0, NaN, 55].map(rowWithCallOpen);
+    const rows = [50, 0, NaN, 55].map(rowWithRsi);
     const grid = buildLiveColorGrid(rows);
     // 0 and NaN are invalid -> null; 55 compares against 50 (last valid), not 0
-    expect(grid["ce-o"]).toEqual([null, null, null, "blue"]);
+    expect(grid["rsi"]).toEqual([null, null, null, "blue"]);
   });
 
   it("columns are fully independent (Call Open vs Put Open never influence each other)", () => {
     const rows: DashboardRow[] = [
       { ...rowWithCallOpen(50), put: bar(90) },
-      { ...rowWithCallOpen(60), put: bar(80) }, // ce-o up -> blue, pe-o down -> pink
+      { ...rowWithCallOpen(60), put: bar(80) },
     ];
     const grid = buildLiveColorGrid(rows);
-    expect(grid["ce-o"][1]).toBe("blue"); // 60 > 50, new high
-    expect(grid["pe-o"][1]).toBe("black"); // 80 < 90, and it's a new low (first drop in the column)
+    expect(grid["ce-o"]).toEqual(["black", "blue"]); // Call Open: 60 highest, 50 lowest
+    expect(grid["pe-o"]).toEqual(["blue", "black"]); // Put Open: 90 highest, 80 lowest — independent of Call
   });
 
   it("isColorableValue treats 0/NaN/Infinity as invalid, negatives as valid", () => {
@@ -179,12 +237,12 @@ describe("special-column color rules for MA/TMA, Space, and Sign columns", () =>
 // colorClassStyle() resolves it to differs. The green/pink hex values
 // themselves (LIGHT_THEME_STYLE / DARK_THEME_STYLE) are untouched.
 describe("High/Low/Close use light green/pink but dark blue/black (\"hlc\" theme)", () => {
-  it("Call High reproduces the same singleton blue/black class sequence as Call Open", () => {
+  it("Call High uses the same one-cell-per-colour rule as Call Open", () => {
     const values = [55, 56, 57, 58, 59, 60, 58, 56, 44];
     const rows = values.map(rowWithCallHigh);
     const grid = buildLiveColorGrid(rows);
     expect(grid["ce-h"]).toEqual([
-      null, null, null, null, null, "blue", "pink", "pink", "black",
+      "pink", "pink", "pink", "pink", "green", "blue", "pink", "pink", "black",
     ]);
   });
 
@@ -226,29 +284,28 @@ function rowWithFutureOpen(o: number): DashboardRow {
 
 describe("buildLiveColorGrid — colors evaluate based on ORIGINAL decimal values", () => {
   it("option columns evaluate colors on exact original decimal values", () => {
-    // 1.85 -> 1.95 -> 1.20: 1.95 is a new high (blue), 1.20 is a new low (black)
+    // 1.95 highest (blue), 1.20 lowest (black), 1.85 the remaining high (green)
     const rows = [1.85, 1.95, 1.20].map(rowWithCallOpen);
     const grid = buildLiveColorGrid(rows);
-    expect(grid["ce-o"]).toEqual([null, "blue", "black"]);
+    expect(grid["ce-o"]).toEqual(["green", "blue", "black"]);
   });
 
-  it("future columns evaluate colors on exact original values (e.g. fractional decrease is black/pink)", () => {
-    // 24210.6 -> 24210.2 (new lowest -> black) -> 24210.4 (up -> green) -> 24210.3 (drop not lowest -> pink)
+  it("future columns evaluate colors on exact original values (fractions decide the ranking)", () => {
+    // 24210.6 highest (blue), 24210.2 lowest (black), 24210.4 > 24210.3 -> green
     const rows = [24210.6, 24210.2, 24210.4, 24210.3].map(rowWithFutureOpen);
     const grid = buildLiveColorGrid(rows);
-    expect(grid["fut-o"]).toEqual([null, "black", "green", "pink"]);
+    expect(grid["fut-o"]).toEqual(["blue", "black", "green", "pink"]);
   });
 
-  it("fractional increase to a new high receives blue", () => {
-    // 24210.9 -> 24211.1: new highest -> blue
+  it("a fractional increase makes the later cell the highest (blue)", () => {
     const rows = [24210.9, 24211.1].map(rowWithFutureOpen);
     const grid = buildLiveColorGrid(rows);
-    expect(grid["fut-o"]).toEqual([null, "blue"]);
+    expect(grid["fut-o"]).toEqual(["black", "blue"]);
   });
 
-  it("identical decimal values resolve as tie -> green", () => {
+  it("identical decimal values: first is blue, the latest repeat is green", () => {
     const rows = [1.85, 1.85].map(rowWithCallOpen);
     const grid = buildLiveColorGrid(rows);
-    expect(grid["ce-o"]).toEqual([null, "green"]);
+    expect(grid["ce-o"]).toEqual(["blue", "green"]);
   });
 });

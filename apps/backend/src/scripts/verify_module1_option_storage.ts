@@ -91,9 +91,9 @@ async function main() {
   console.log(`Connected. db=${mongoose.connection.name}\n`);
 
   const dateStr = istTradingDateStr();
-  // Today's IST session window in UTC: 09:15 IST = 03:44Z … 15:30 IST = 10:01Z
+  // Today's IST session window in UTC: 09:15 IST = 03:44Z … 15:45 IST = 10:16Z
   const startUtc = new Date(`${dateStr}T03:44:00.000Z`);
-  const endUtc = new Date(`${dateStr}T10:01:00.000Z`);
+  const endUtc = new Date(`${dateStr}T10:16:00.000Z`);
   console.log(`IST trading date: ${dateStr}  |  window ${startUtc.toISOString()} … ${endUtc.toISOString()}\n`);
 
   await reportCollection("FuturesOHLC (live)", FuturesOHLC, "bar_time", { bar_time: { $gte: startUtc, $lte: endUtc } });
